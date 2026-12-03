@@ -32,6 +32,9 @@ RUNTIME_JSON = RUNTIME + ("Respond with ONE valid JSON object only: the lesson.j
 RUNTIME_TEXT = RUNTIME + "Respond in clean Markdown only."
 
 app = Flask(__name__)
+# Look for index.html in /templates or next to app.py (covers upload mistakes)
+from jinja2 import ChoiceLoader, FileSystemLoader
+app.jinja_loader = ChoiceLoader([FileSystemLoader(str(BASE / "templates")), FileSystemLoader(str(BASE))])
 JOBS = {}
 
 
