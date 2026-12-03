@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ app_name }}</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<style>
+:root{--bg:#faf9f7;--fg:#1f2328;--card:#fff;--ac:#2b6cb0;--bd:#dcd8d0}
+@media(prefers-color-scheme:dark){:root{--bg:#16181b;--fg:#e8e6e1;--card:#202327;--ac:#6aa6e8;--bd:#3a3e44}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:960px;margin:auto;padding:24px 16px}h1{margin:0 0 4px}.sub{opacity:.7;margin:0 0 20px}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.tool{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:14px;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.tool.on{border-color:var(--ac)}.tool b{display:block}.tool span{font-size:14px;opacity:.75}
+form{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin:16px 0;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:14px;font-weight:600}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+button.go,a.dl{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+button.go:disabled{opacity:.5}#out{margin-top:16px}.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.tabs button{border:1px solid var(--bd);background:var(--card);color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer}
+iframe{width:100%;height:80vh;border:1px solid var(--bd);border-radius:8px;background:#fff}
+.md{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px}.err{color:#c53030}
+@media(max-width:600px){.row{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>{{ app_name }}</h1><p class="sub">AI helpers for K-12 teachers: plan, differentiate, prep and check.</p>
+<div class="tools" id="tools">
+{% for k,t in tools.items() %}<button type="button" class="tool" data-k="{{k}}" data-kind="{{t.kind}}"><b>{{t.label}}</b><span>{{t.desc}}</span></button>{% endfor %}
+</div>
+<form id="f">
+<div class="row"><div><label>Grade</label><input id="grade" placeholder="e.g. 5th grade" required></div>
+<div><label>Subject</label><select id="subject"><option value="math">Math</option><option value="ela">ELA</option><option value="science">Science</option><option value="social_studies">Social studies</option></select></div></div>
+<div><label>Topic or standard</label><input id="topic" placeholder="e.g. Dividing fractions" required></div>
+<div><label id="nl">Notes (time, class needs, curriculum)</label><textarea id="notes" rows="6"></textarea></div>
+{% if needs_code %}<div><label>Access code</label><input id="code" type="password"></div>{% endif %}
+<div><button class="go" id="go">Generate</button> <span id="st"></span></div>
+</form><div id="out"></div>
+<script>
+let tool="plan";const $=i=>document.getElementById(i);
+document.querySelectorAll(".tool").forEach(b=>b.onclick=()=>{tool=b.dataset.k;
+ document.querySelectorAll(".tool").forEach(x=>x.classList.toggle("on",x===b));
+ $("nl").textContent=(tool=="differentiate"||tool=="prep")?"Paste your existing lesson here":"Notes (time, class needs, curriculum)";
+ $("subject").disabled=tool=="check";if(tool=="check")$("subject").value="math"});
+document.querySelector('[data-k="plan"]').click();
+$("f").onsubmit=async e=>{e.preventDefault();$("go").disabled=true;$("out").innerHTML="";$("st").textContent="Working… this can take 1–3 minutes.";
+ try{const r=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool,grade:$("grade").value,subject:$("subject").value,topic:$("topic").value,notes:$("notes").value,code:$("code")?$("code").value:""})});
+ const j=await r.json();if(!r.ok)throw Error(j.error);
+ while(true){await new Promise(r=>setTimeout(r,3000));const s=await (await fetch("/api/job/"+j.id)).json();
+  if(s.status=="error")throw Error(s.error);if(s.status=="done"){show(j.id,s);break}}
+ $("st").textContent=""}catch(err){$("st").textContent="";$("out").innerHTML='<p class="err"></p>';$("out").firstChild.textContent=err.message}
+ $("go").disabled=false};
+function show(id,s){const o=$("out");o.innerHTML="";
+ if(s.kind=="text"){const d=document.createElement("div");d.className="md";d.innerHTML=DOMPurify.sanitize(marked.parse(s.markdown));o.append(d);
+  o.insertAdjacentHTML("beforeend",`<p><a class="dl" href="/files/${id}/result.md" download>Download .md</a></p>`);return}
+ const tabs=document.createElement("div");tabs.className="tabs";const fr=document.createElement("iframe");
+ s.docs.forEach((d,i)=>{const b=document.createElement("button");b.textContent=d.title;b.onclick=()=>{fr.src=`/files/${id}/${d.id}.html`};tabs.append(b);if(!i)fr.src=`/files/${id}/${d.id}.html`});
+ o.append(tabs,fr);const p=document.createElement("p");
+ p.innerHTML=`<a class="dl" href="/files/${id}/all-documents.zip">Download all (Word + HTML)</a>`;o.append(p)}
+</script></main></body></html>
